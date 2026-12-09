@@ -32,14 +32,8 @@ background: #22c55e; color: #052e16; border: none; padding: 12px 28px;
 border-radius: 999px; font-size: 16px; font-weight: 900; cursor: pointer;
 }
 </style>
-<script type="importmap">
-{
-"imports": {
-"three": "https://unpkg.com",
-"three/addons/": "https://unpkg.com"
-}
-}
-</script>
+<script src="https://cloudflare.com"></script>
+<script src="https://jsdelivr.net"></script>
 </head>
 <body>
 <div id="hud">
@@ -54,10 +48,7 @@ border-radius: 999px; font-size: 16px; font-weight: 900; cursor: pointer;
 <button id="startBtn">DRIVE NOW</button>
 </div>
 
-<script type="module">
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-
+<script>
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x1e293b);
 scene.fog = new THREE.Fog(0x1e293b, 18, 55);
@@ -77,8 +68,10 @@ const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
 dirLight.position.set(6, 12, 8);
 scene.add(dirLight);
 
-const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
-const road = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 120), roadMat);
+const road = new THREE.Mesh(
+new THREE.PlaneGeometry(7.2, 120),
+new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
+);
 road.rotation.x = -Math.PI / 2;
 road.position.z = -45;
 scene.add(road);
@@ -104,7 +97,7 @@ dashes.push(d);
 
 const playerGroup = new THREE.Group();
 scene.add(playerGroup);
-const loader = new GLTFLoader();
+const loader = new THREE.GLTFLoader();
 const models = ['car_sedan.glb', 'delivery-flat.glb'];
 let modelIdx = 0;
 
@@ -142,18 +135,17 @@ const potholeMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 
 const rimGeo = new THREE.RingGeometry(0.68, 0.85, 16);
 const rimMat = new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide });
 
-function spawnObstacle(zPos) {
+for (let i = 0; i < 6; i++) {
 const group = new THREE.Group();
 const hole = new THREE.Mesh(potholeGeo, potholeMat);
 const rim = new THREE.Mesh(rimGeo, rimMat);
 rim.rotation.x = -Math.PI / 2;
 rim.position.y = 0.05;
 group.add(hole, rim);
-group.position.set(lanes[Math.floor(Math.random() * 3)], 0.03, zPos);
+group.position.set(lanes[Math.floor(Math.random() * 3)], 0.03, -22 - i * 16);
 scene.add(group);
 obstacles.push(group);
 }
-for (let i = 0; i < 6; i++) spawnObstacle(-22 - i * 16);
 
 let currentLane = 1;
 let running = false;
@@ -229,7 +221,7 @@ if (ob.position.z > 6) {
 ob.position.z = -90 - Math.random() * 15;
 ob.position.x = lanes[Math.floor(Math.random() * 3)];
 }
-if (Math.abs(ob.position.z - 0) < 1.25 && Math.abs(ob.position.x - playerGroup.position.x) < 0.95) {
+if (Math.abs(ob.position.z) < 1.25 && Math.abs(ob.position.x - playerGroup.position.x) < 0.95) {
 running = false;
 titleTxt.textContent = 'SMASHED A POTHOLE!';
 subTxt.textContent = You dodged ${Math.floor(distance)}m! Tap below to drive again.;
