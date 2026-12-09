@@ -7,13 +7,14 @@
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
 body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: system-ui, -apple-system, sans-serif; }
+canvas { display: block; width: 100%; height: 100%; }
 #hud {
 position: absolute; top: 10px; left: 10px; right: 10px; z-index: 10;
 display: flex; justify-content: space-between; align-items: center; pointer-events: none;
 }
 .pill {
-background: rgba(15, 23, 42, 0.85); color: #fff; padding: 6px 12px;
-border-radius: 999px; font-weight: 800; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.5);
+background: rgba(15, 23, 42, 0.88); color: #fff; padding: 6px 12px;
+border-radius: 999px; font-weight: 800; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.55);
 }
 #zoneBadge { color: #38bdf8; }
 #swapBtn {
@@ -21,225 +22,271 @@ pointer-events: auto; background: #f59e0b; color: #0f172a; border: none;
 padding: 6px 12px; border-radius: 999px; font-weight: 900; font-size: 12px; cursor: pointer;
 }
 #overlay {
-position: absolute; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.82);
+position: absolute; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.84);
 display: flex; flex-direction: column; justify-content: center; align-items: center;
 color: #fff; text-align: center; padding: 20px;
 }
 #overlay h1 { font-size: 24px; font-weight: 900; color: #38bdf8; margin-bottom: 6px; }
 #overlay p { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
 #startBtn {
-background: #22c55e; color: #052e16; border: none; padding: 12px 28px;
+background: #22c55e; color: #052e16; border: none; padding: 13px 30px;
 border-radius: 999px; font-size: 16px; font-weight: 900; cursor: pointer;
+box-shadow: 0 4px 16px rgba(34, 197, 94, 0.45);
 }
 </style>
-<script src="https://cloudflare.com"></script>
-<script src="https://jsdelivr.net"></script>
 </head>
 <body>
 <div id="hud">
 <div class="pill">DIST: <span id="distVal">0</span>m</div>
 <div class="pill" id="zoneBadge">TOWNSHIP TAR</div>
-<button id="swapBtn">SWAP RIDE</button>
+<button id="swapBtn">SEDAN</button>
 </div>
 
 <div id="overlay">
 <h1 id="titleTxt">POTHOLE CAR DODGE 3D</h1>
-<p id="subTxt">Tap LEFT or RIGHT side of road to dodge potholes!</p>
+<p id="subTxt">Tap LEFT or RIGHT side of the road to dodge potholes!</p>
 <button id="startBtn">DRIVE NOW</button>
 </div>
 
+<canvas id="gameCanvas"></canvas>
+
 <script>
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x1e293b);
-scene.fog = new THREE.Fog(0x1e293b, 18, 55);
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W = canvas.width = window.innerWidth;
+let H = canvas.height = window.innerHeight;
 
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 100);
-camera.position.set(0, 3.4, 6.2);
-camera.lookAt(0, 0.6, -6);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-document.body.appendChild(renderer.domElement);
-
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.4);
-scene.add(hemiLight);
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
-dirLight.position.set(6, 12, 8);
-scene.add(dirLight);
-
-const road = new THREE.Mesh(
-new THREE.PlaneGeometry(7.2, 120),
-new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 })
-);
-road.rotation.x = -Math.PI / 2;
-road.position.z = -45;
-scene.add(road);
-
-const curbMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b });
-[-3.7, 3.7].forEach(x => {
-const curb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 120), curbMat);
-curb.position.set(x, 0.05, -45);
-scene.add(curb);
+window.addEventListener('resize', () => {
+W = canvas.width = window.innerWidth;
+H = canvas.height = window.innerHeight;
 });
 
-const dashes = [];
-const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
-for (let z = 5; z > -95; z -= 5) {
-[-1.2, 1.2].forEach(x => {
-const d = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.2), dashMat);
-d.rotation.x = -Math.PI / 2;
-d.position.set(x, 0.02, z);
-scene.add(d);
-dashes.push(d);
-});
-}
-
-const playerGroup = new THREE.Group();
-scene.add(playerGroup);
-const loader = new THREE.GLTFLoader();
-const models = ['car_sedan.glb', 'delivery-flat.glb'];
-let modelIdx = 0;
-
-const fallbackCar = new THREE.Mesh(
-new THREE.BoxGeometry(1.3, 0.7, 2.4),
-new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
-);
-fallbackCar.position.y = 0.45;
-playerGroup.add(fallbackCar);
-
-function loadCarModel(fileName) {
-loader.load(fileName, (gltf) => {
-while (playerGroup.children.length > 0) playerGroup.remove(playerGroup.children[0]);
-const car = gltf.scene;
-const box = new THREE.Box3().setFromObject(car);
-const size = box.getSize(new THREE.Vector3());
-const scale = 2.4 / Math.max(size.x, size.y, size.z);
-car.scale.setScalar(scale);
-car.rotation.y = Math.PI;
-playerGroup.add(car);
-});
-}
-loadCarModel(models[modelIdx]);
-
-document.getElementById('swapBtn').addEventListener('click', (e) => {
-e.stopPropagation();
-modelIdx = (modelIdx + 1) % models.length;
-loadCarModel(models[modelIdx]);
-});
-
-const lanes = [-2.2, 0, 2.2];
-const obstacles = [];
-const potholeGeo = new THREE.CylinderGeometry(0.72, 0.65, 0.08, 14);
-const potholeMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 1 });
-const rimGeo = new THREE.RingGeometry(0.68, 0.85, 16);
-const rimMat = new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide });
-
-for (let i = 0; i < 6; i++) {
-const group = new THREE.Group();
-const hole = new THREE.Mesh(potholeGeo, potholeMat);
-const rim = new THREE.Mesh(rimGeo, rimMat);
-rim.rotation.x = -Math.PI / 2;
-rim.position.y = 0.05;
-group.add(hole, rim);
-group.position.set(lanes[Math.floor(Math.random() * 3)], 0.03, -22 - i * 16);
-scene.add(group);
-obstacles.push(group);
-}
-
-let currentLane = 1;
 let running = false;
 let distance = 0;
-
-function moveLeft() { if (running && currentLane > 0) currentLane--; }
-function moveRight() { if (running && currentLane < 2) currentLane++; }
-
-window.addEventListener('pointerdown', (e) => {
-if (!running || e.target.id === 'swapBtn' || e.target.id === 'startBtn') return;
-if (e.clientX < window.innerWidth / 2) moveLeft(); else moveRight();
-});
-window.addEventListener('keydown', (e) => {
-if (e.key === 'ArrowLeft') moveLeft();
-if (e.key === 'ArrowRight') moveRight();
-});
+let currentLane = 1; // 0=Left, 1=Center, 2=Right
+let carX = 0;
+let wheelAngle = 0;
+let roadOffset = 0;
+let rideType = 0; // 0 = Sedan, 1 = Delivery Van
+let obstacles = [];
 
 const overlay = document.getElementById('overlay');
 const titleTxt = document.getElementById('titleTxt');
 const subTxt = document.getElementById('subTxt');
 const distVal = document.getElementById('distVal');
 const zoneBadge = document.getElementById('zoneBadge');
+const swapBtn = document.getElementById('swapBtn');
+const startBtn = document.getElementById('startBtn');
 
-document.getElementById('startBtn').addEventListener('click', () => {
+swapBtn.addEventListener('click', (e) => {
+e.stopPropagation();
+rideType = (rideType + 1) % 2;
+swapBtn.textContent = rideType === 0 ? 'SEDAN' : 'VAN';
+});
+
+function moveLeft() { if (running && currentLane > 0) currentLane--; }
+function moveRight() { if (running && currentLane < 2) currentLane++; }
+
+window.addEventListener('pointerdown', (e) => {
+if (!running || e.target === swapBtn || e.target === startBtn) return;
+if (e.clientX < W / 2) moveLeft(); else moveRight();
+});
+window.addEventListener('keydown', (e) => {
+if (e.key === 'ArrowLeft') moveLeft();
+if (e.key === 'ArrowRight') moveRight();
+});
+
+startBtn.addEventListener('click', () => {
 distance = 0;
 currentLane = 1;
-playerGroup.position.x = 0;
-obstacles.forEach((ob, i) => {
-ob.position.z = -24 - i * 16;
-ob.position.x = lanes[Math.floor(Math.random() * 3)];
+carX = 0;
+obstacles = [];
+for (let i = 0; i < 5; i++) {
+obstacles.push({
+lane: Math.floor(Math.random() * 3),
+z: 0.12 - i * 0.24
 });
+}
 running = true;
 overlay.style.display = 'none';
 });
 
-const clock = new THREE.Clock();
-function animate() {
-requestAnimationFrame(animate);
-const dt = Math.min(clock.getDelta(), 0.05);
+function project(laneIndex, z) {
+// z = 0 (horizon) -> 1 (bottom camera)
+const horizonY = H * 0.28;
+const roadH = H - horizonY;
+const y = horizonY + Math.pow(z, 1.45) * roadH;
+const roadHalfW = (W * 0.08) + Math.pow(z, 1.35) * (W * 0.42);
+const laneOffset = (laneIndex - 1) * (roadHalfW * 0.62);
+return { x: W / 2 + laneOffset, y, scale: 0.25 + z * 0.95, roadHalfW };
+}
+
+function drawCar(cx, cy, tilt, isVan) {
+ctx.save();
+ctx.translate(cx, cy);
+ctx.rotate(tilt);
+
+// Ground shadow
+ctx.fillStyle = 'rgba(0,0,0,0.45)';
+ctx.beginPath();
+ctx.ellipse(0, 24, 52, 16, 0, 0, Math.PI * 2);
+ctx.fill();
+
+// Rear wheels with spinning rim spokes
+[-36, 36].forEach(wx => {
+ctx.fillStyle = '#090d16';
+ctx.beginPath();
+ctx.roundRect(wx - 9, 4, 18, 24, 5);
+ctx.fill();
+ctx.strokeStyle = '#94a3b8';
+ctx.lineWidth = 2;
+const spokeY = 16 + Math.sin(wheelAngle) * 6;
+ctx.beginPath();
+ctx.moveTo(wx - 6, spokeY);
+ctx.lineTo(wx + 6, spokeY);
+ctx.stroke();
+});
+
+if (!isVan) {
+// Sport Sedan Body
+ctx.fillStyle = '#0284c7';
+ctx.beginPath();
+ctx.roundRect(-42, -16, 84, 30, 10);
+ctx.fill();
+
+// Cabin & Rear Window
+ctx.fillStyle = '#38bdf8';
+ctx.beginPath();
+ctx.moveTo(-30, -16);
+ctx.lineTo(-20, -38);
+ctx.lineTo(20, -38);
+ctx.lineTo(30, -16);
+ctx.closePath();
+ctx.fill();
+
+ctx.fillStyle = '#0f172a';
+ctx.beginPath();
+ctx.moveTo(-24, -18);
+ctx.lineTo(-17, -33);
+ctx.lineTo(17, -33);
+ctx.lineTo(24, -18);
+ctx.closePath();
+ctx.fill();
+} else {
+// Delivery Van Body
+ctx.fillStyle = '#f8fafc';
+ctx.beginPath();
+ctx.roundRect(-44, -46, 88, 60, 8);
+ctx.fill();
+ctx.fillStyle = '#f59e0b';
+ctx.fillRect(-44, -18, 88, 10);
+ctx.fillStyle = '#1e293b';
+ctx.fillRect(-32, -38, 64, 16);
+}
+
+// Glowing Red Taillights
+ctx.fillStyle = '#ef4444';
+ctx.shadowColor = '#ef4444';
+ctx.shadowBlur = 10;
+ctx.fillRect(-38, -8, 16, 7);
+ctx.fillRect(22, -8, 16, 7);
+ctx.shadowBlur = 0;
+
+// License Plate
+ctx.fillStyle = '#f8fafc';
+ctx.fillRect(-14, -4, 28, 8);
+
+ctx.restore();
+}
+
+let lastTime = performance.now();
+function loop(now) {
+requestAnimationFrame(loop);
+const dt = Math.min((now - lastTime) / 1000, 0.05);
+lastTime = now;
+
+let speed = 0.42;
+let skyColor = '#0f172a';
+let roadColor = '#1e293b';
+let groundColor = '#064e3b';
+
+if (distance >= 900) {
+speed = 0.85; zoneBadge.textContent = 'STORM OVERDRIVE'; zoneBadge.style.color = '#f43f5e';
+skyColor = '#020617'; roadColor = '#0f172a'; groundColor = '#1e1b4b';
+} else if (distance >= 500) {
+speed = 0.70; zoneBadge.textContent = 'LOADSHEDDING NIGHT'; zoneBadge.style.color = '#a855f7';
+skyColor = '#090d16'; roadColor = '#111827'; groundColor = '#022c22';
+} else if (distance >= 200) {
+speed = 0.56; zoneBadge.textContent = 'N12 HIGHWAY TURBO'; zoneBadge.style.color = '#f59e0b';
+skyColor = '#1e3a8a'; roadColor = '#1e293b'; groundColor = '#78350f';
+} else {
+zoneBadge.textContent = 'TOWNSHIP TAR'; zoneBadge.style.color = '#38bdf8';
+}
+
+const horizonY = H * 0.28;
+
+// Sky & Ground
+ctx.fillStyle = skyColor;
+ctx.fillRect(0, 0, W, horizonY);
+ctx.fillStyle = groundColor;
+ctx.fillRect(0, horizonY, W, H - horizonY);
+
+// 3D Perspective Trapezoid Road
+const topHalfW = W * 0.08;
+const botHalfW = W * 0.50;
+ctx.fillStyle = roadColor;
+ctx.beginPath();
+ctx.moveTo(W / 2 - topHalfW, horizonY);
+ctx.lineTo(W / 2 + topHalfW, horizonY);
+ctx.lineTo(W / 2 + botHalfW, H);
+ctx.lineTo(W / 2 - botHalfW, H);
+ctx.closePath();
+ctx.fill();
+
+// Yellow Shoulder Lines
+ctx.strokeStyle = '#f59e0b';
+ctx.lineWidth = 4;
+ctx.beginPath();
+ctx.moveTo(W / 2 - topHalfW, horizonY); ctx.lineTo(W / 2 - botHalfW, H);
+ctx.moveTo(W / 2 + topHalfW, horizonY); ctx.lineTo(W / 2 + botHalfW, H);
+ctx.stroke();
 
 if (running) {
-let speed = 18;
-if (distance >= 900) {
-speed = 36; zoneBadge.textContent = 'STORM OVERDRIVE'; zoneBadge.style.color = '#f43f5e';
-scene.background.setHex(0x020617); scene.fog.color.setHex(0x020617);
-} else if (distance >= 500) {
-speed = 30; zoneBadge.textContent = 'LOADSHEDDING NIGHT'; zoneBadge.style.color = '#a855f7';
-scene.background.setHex(0x090d16); scene.fog.color.setHex(0x090d16);
-} else if (distance >= 200) {
-speed = 24; zoneBadge.textContent = 'N12 HIGHWAY TURBO'; zoneBadge.style.color = '#f59e0b';
-scene.background.setHex(0x1e3a8a); scene.fog.color.setHex(0x1e3a8a);
-} else {
-speed = 18; zoneBadge.textContent = 'TOWNSHIP TAR'; zoneBadge.style.color = '#38bdf8';
-scene.background.setHex(0x1e293b); scene.fog.color.setHex(0x1e293b);
-}
-
-distance += speed * dt * 1.4;
+distance += speed * dt * 110;
 distVal.textContent = Math.floor(distance);
+roadOffset = (roadOffset + speed * dt * 2.5) % 1;
+wheelAngle += speed * dt * 35;
+}
 
-const targetX = lanes[currentLane];
-const diffX = targetX - playerGroup.position.x;
-playerGroup.position.x += diffX * 12 * dt;
-playerGroup.rotation.z = -diffX * 0.18;
+// Moving Lane Dashes
+ctx.fillStyle = '#f8fafc';
+for (let i = 0; i < 8; i++) {
+const z = ((i / 8) + roadOffset * 0.125) % 1;
+const pLeft = project(0.5, z);
+const pRight = project(1.5, z);
+const dw = 3 * pLeft.scale;
+const dh = 18 * pLeft.scale;
+ctx.fillRect(pLeft.x - dw / 2, pLeft.y, dw, dh);
+ctx.fillRect(pRight.x - dw / 2, pRight.y, dw, dh);
+}
 
-dashes.forEach(d => {
-d.position.z += speed * dt;
-if (d.position.z > 8) d.position.z -= 100;
-});
-
+// Potholes
 obstacles.forEach(ob => {
-ob.position.z += speed * dt;
-if (ob.position.z > 6) {
-ob.position.z = -90 - Math.random() * 15;
-ob.position.x = lanes[Math.floor(Math.random() * 3)];
+if (running) {
+ob.z += speed * dt;
+if (ob.z > 1.08) {
+ob.z = -0.05 - Math.random() * 0.2;
+ob.lane = Math.floor(Math.random() * 3);
 }
-if (Math.abs(ob.position.z) < 1.25 && Math.abs(ob.position.x - playerGroup.position.x) < 0.95) {
-running = false;
-titleTxt.textContent = 'SMASHED A POTHOLE!';
-subTxt.textContent = You dodged ${Math.floor(distance)}m! Tap below to drive again.;
-document.getElementById('startBtn').textContent = 'RETRY DRIVE';
-overlay.style.display = 'flex';
 }
-});
-}
-
-renderer.render(scene, camera);
-}
-animate();
-
-window.addEventListener('resize', () => {
-camera.aspect = window.innerWidth / window.innerHeight;
-camera.updateProjectionMatrix();
-renderer.setSize(window.innerWidth, window.innerHeight);
-});
-</script>
-</body>
-</html>
+if (ob.z > 0) {
+const p = project(ob.lane, ob.z);
+const rx = 34 * p.scale;
+const ry = 13 * p.scale;
+ctx.fillStyle = '#475569';
+ctx.beginPath();
+ctx.ellipse(p.x, p.y, rx + 4 * p.scale, ry + 2 * p.scale, 0, 0, Math.PI * 2);
+ctx.fill();
+ctx.fillStyle = '#020617';
+ctx.beginPath();
+ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
