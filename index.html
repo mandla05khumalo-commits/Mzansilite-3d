@@ -1,18 +1,253 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<script type="module" src="https://googleapis.com"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+<title>Pothole Car Dodge 3D</title>
 <style>
-body, html { margin: 0; padding: 0; width: 100%; height: 100%; background: #0f172a; overflow: hidden; }
-model-viewer { width: 100%; height: 100%; }
+* { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+body, html { width: 100%; height: 100%; overflow: hidden; background: #0f172a; font-family: system-ui, -apple-system, sans-serif; }
+#hud {
+position: absolute; top: 10px; left: 10px; right: 10px; z-index: 10;
+display: flex; justify-content: space-between; align-items: center; pointer-events: none;
+}
+.pill {
+background: rgba(15, 23, 42, 0.85); color: #fff; padding: 6px 12px;
+border-radius: 999px; font-weight: 800; font-size: 13px; border: 1px solid rgba(56, 189, 248, 0.5);
+}
+#zoneBadge { color: #38bdf8; }
+#swapBtn {
+pointer-events: auto; background: #f59e0b; color: #0f172a; border: none;
+padding: 6px 12px; border-radius: 999px; font-weight: 900; font-size: 12px; cursor: pointer;
+}
+#overlay {
+position: absolute; inset: 0; z-index: 20; background: rgba(15, 23, 42, 0.82);
+display: flex; flex-direction: column; justify-content: center; align-items: center;
+color: #fff; text-align: center; padding: 20px;
+}
+#overlay h1 { font-size: 24px; font-weight: 900; color: #38bdf8; margin-bottom: 6px; }
+#overlay p { font-size: 14px; color: #cbd5e1; margin-bottom: 18px; }
+#startBtn {
+background: #22c55e; color: #052e16; border: none; padding: 12px 28px;
+border-radius: 999px; font-size: 16px; font-weight: 900; cursor: pointer;
+}
 </style>
+<script type="importmap">
+{
+"imports": {
+"three": "https://unpkg.com",
+"three/addons/": "https://unpkg.com"
+}
+}
+</script>
 </head>
 <body>
-<model-viewer id="car" src="car_sedan.glb" auto-rotate camera-controls interaction-prompt="none" shadow-intensity="1"></model-viewer>
-<script>
-const params = new URLSearchParams(window.location.search);
-if (params.get('model')) document.getElementById('car').src = params.get('model');
+<div id="hud">
+<div class="pill">DIST: <span id="distVal">0</span>m</div>
+<div class="pill" id="zoneBadge">TOWNSHIP TAR</div>
+<button id="swapBtn">SWAP RIDE</button>
+</div>
+
+<div id="overlay">
+<h1 id="titleTxt">POTHOLE CAR DODGE 3D</h1>
+<p id="subTxt">Tap LEFT or RIGHT side of road to dodge potholes!</p>
+<button id="startBtn">DRIVE NOW</button>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1e293b);
+scene.fog = new THREE.Fog(0x1e293b, 18, 55);
+
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 100);
+camera.position.set(0, 3.4, 6.2);
+camera.lookAt(0, 0.6, -6);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+document.body.appendChild(renderer.domElement);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 1.4);
+scene.add(hemiLight);
+const dirLight = new THREE.DirectionalLight(0xffffff, 1.6);
+dirLight.position.set(6, 12, 8);
+scene.add(dirLight);
+
+const roadMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 });
+const road = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 120), roadMat);
+road.rotation.x = -Math.PI / 2;
+road.position.z = -45;
+scene.add(road);
+
+const curbMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b });
+[-3.7, 3.7].forEach(x => {
+const curb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.15, 120), curbMat);
+curb.position.set(x, 0.05, -45);
+scene.add(curb);
+});
+
+const dashes = [];
+const dashMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+for (let z = 5; z > -95; z -= 5) {
+[-1.2, 1.2].forEach(x => {
+const d = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 2.2), dashMat);
+d.rotation.x = -Math.PI / 2;
+d.position.set(x, 0.02, z);
+scene.add(d);
+dashes.push(d);
+});
+}
+
+const playerGroup = new THREE.Group();
+scene.add(playerGroup);
+const loader = new GLTFLoader();
+const models = ['car_sedan.glb', 'delivery-flat.glb'];
+let modelIdx = 0;
+
+const fallbackCar = new THREE.Mesh(
+new THREE.BoxGeometry(1.3, 0.7, 2.4),
+new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
+);
+fallbackCar.position.y = 0.45;
+playerGroup.add(fallbackCar);
+
+function loadCarModel(fileName) {
+loader.load(fileName, (gltf) => {
+while (playerGroup.children.length > 0) playerGroup.remove(playerGroup.children[0]);
+const car = gltf.scene;
+const box = new THREE.Box3().setFromObject(car);
+const size = box.getSize(new THREE.Vector3());
+const scale = 2.4 / Math.max(size.x, size.y, size.z);
+car.scale.setScalar(scale);
+car.rotation.y = Math.PI;
+playerGroup.add(car);
+});
+}
+loadCarModel(models[modelIdx]);
+
+document.getElementById('swapBtn').addEventListener('click', (e) => {
+e.stopPropagation();
+modelIdx = (modelIdx + 1) % models.length;
+loadCarModel(models[modelIdx]);
+});
+
+const lanes = [-2.2, 0, 2.2];
+const obstacles = [];
+const potholeGeo = new THREE.CylinderGeometry(0.72, 0.65, 0.08, 14);
+const potholeMat = new THREE.MeshStandardMaterial({ color: 0x090d16, roughness: 1 });
+const rimGeo = new THREE.RingGeometry(0.68, 0.85, 16);
+const rimMat = new THREE.MeshBasicMaterial({ color: 0x64748b, side: THREE.DoubleSide });
+
+function spawnObstacle(zPos) {
+const group = new THREE.Group();
+const hole = new THREE.Mesh(potholeGeo, potholeMat);
+const rim = new THREE.Mesh(rimGeo, rimMat);
+rim.rotation.x = -Math.PI / 2;
+rim.position.y = 0.05;
+group.add(hole, rim);
+group.position.set(lanes[Math.floor(Math.random() * 3)], 0.03, zPos);
+scene.add(group);
+obstacles.push(group);
+}
+for (let i = 0; i < 6; i++) spawnObstacle(-22 - i * 16);
+
+let currentLane = 1;
+let running = false;
+let distance = 0;
+
+function moveLeft() { if (running && currentLane > 0) currentLane--; }
+function moveRight() { if (running && currentLane < 2) currentLane++; }
+
+window.addEventListener('pointerdown', (e) => {
+if (!running || e.target.id === 'swapBtn' || e.target.id === 'startBtn') return;
+if (e.clientX < window.innerWidth / 2) moveLeft(); else moveRight();
+});
+window.addEventListener('keydown', (e) => {
+if (e.key === 'ArrowLeft') moveLeft();
+if (e.key === 'ArrowRight') moveRight();
+});
+
+const overlay = document.getElementById('overlay');
+const titleTxt = document.getElementById('titleTxt');
+const subTxt = document.getElementById('subTxt');
+const distVal = document.getElementById('distVal');
+const zoneBadge = document.getElementById('zoneBadge');
+
+document.getElementById('startBtn').addEventListener('click', () => {
+distance = 0;
+currentLane = 1;
+playerGroup.position.x = 0;
+obstacles.forEach((ob, i) => {
+ob.position.z = -24 - i * 16;
+ob.position.x = lanes[Math.floor(Math.random() * 3)];
+});
+running = true;
+overlay.style.display = 'none';
+});
+
+const clock = new THREE.Clock();
+function animate() {
+requestAnimationFrame(animate);
+const dt = Math.min(clock.getDelta(), 0.05);
+
+if (running) {
+let speed = 18;
+if (distance >= 900) {
+speed = 36; zoneBadge.textContent = 'STORM OVERDRIVE'; zoneBadge.style.color = '#f43f5e';
+scene.background.setHex(0x020617); scene.fog.color.setHex(0x020617);
+} else if (distance >= 500) {
+speed = 30; zoneBadge.textContent = 'LOADSHEDDING NIGHT'; zoneBadge.style.color = '#a855f7';
+scene.background.setHex(0x090d16); scene.fog.color.setHex(0x090d16);
+} else if (distance >= 200) {
+speed = 24; zoneBadge.textContent = 'N12 HIGHWAY TURBO'; zoneBadge.style.color = '#f59e0b';
+scene.background.setHex(0x1e3a8a); scene.fog.color.setHex(0x1e3a8a);
+} else {
+speed = 18; zoneBadge.textContent = 'TOWNSHIP TAR'; zoneBadge.style.color = '#38bdf8';
+scene.background.setHex(0x1e293b); scene.fog.color.setHex(0x1e293b);
+}
+
+distance += speed * dt * 1.4;
+distVal.textContent = Math.floor(distance);
+
+const targetX = lanes[currentLane];
+const diffX = targetX - playerGroup.position.x;
+playerGroup.position.x += diffX * 12 * dt;
+playerGroup.rotation.z = -diffX * 0.18;
+
+dashes.forEach(d => {
+d.position.z += speed * dt;
+if (d.position.z > 8) d.position.z -= 100;
+});
+
+obstacles.forEach(ob => {
+ob.position.z += speed * dt;
+if (ob.position.z > 6) {
+ob.position.z = -90 - Math.random() * 15;
+ob.position.x = lanes[Math.floor(Math.random() * 3)];
+}
+if (Math.abs(ob.position.z - 0) < 1.25 && Math.abs(ob.position.x - playerGroup.position.x) < 0.95) {
+running = false;
+titleTxt.textContent = 'SMASHED A POTHOLE!';
+subTxt.textContent = You dodged ${Math.floor(distance)}m! Tap below to drive again.;
+document.getElementById('startBtn').textContent = 'RETRY DRIVE';
+overlay.style.display = 'flex';
+}
+});
+}
+
+renderer.render(scene, camera);
+}
+animate();
+
+window.addEventListener('resize', () => {
+camera.aspect = window.innerWidth / window.innerHeight;
+camera.updateProjectionMatrix();
+renderer.setSize(window.innerWidth, window.innerHeight);
+});
 </script>
 </body>
 </html>
