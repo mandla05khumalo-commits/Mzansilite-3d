@@ -31,7 +31,6 @@ color: #fff; text-align: center; padding: 20px;
 #startBtn {
 background: #22c55e; color: #052e16; border: none; padding: 13px 30px;
 border-radius: 999px; font-size: 16px; font-weight: 900; cursor: pointer;
-box-shadow: 0 4px 16px rgba(34, 197, 94, 0.45);
 }
 </style>
 </head>
@@ -63,11 +62,11 @@ H = canvas.height = window.innerHeight;
 
 let running = false;
 let distance = 0;
-let currentLane = 1; // 0=Left, 1=Center, 2=Right
+let currentLane = 1;
 let carX = 0;
 let wheelAngle = 0;
 let roadOffset = 0;
-let rideType = 0; // 0 = Sedan, 1 = Delivery Van
+let rideType = 0;
 let obstacles = [];
 
 const overlay = document.getElementById('overlay');
@@ -102,23 +101,19 @@ currentLane = 1;
 carX = 0;
 obstacles = [];
 for (let i = 0; i < 5; i++) {
-obstacles.push({
-lane: Math.floor(Math.random() * 3),
-z: 0.12 - i * 0.24
-});
+obstacles.push({ lane: Math.floor(Math.random() * 3), z: 0.12 - i * 0.24 });
 }
 running = true;
 overlay.style.display = 'none';
 });
 
 function project(laneIndex, z) {
-// z = 0 (horizon) -> 1 (bottom camera)
 const horizonY = H * 0.28;
 const roadH = H - horizonY;
 const y = horizonY + Math.pow(z, 1.45) * roadH;
 const roadHalfW = (W * 0.08) + Math.pow(z, 1.35) * (W * 0.42);
 const laneOffset = (laneIndex - 1) * (roadHalfW * 0.62);
-return { x: W / 2 + laneOffset, y, scale: 0.25 + z * 0.95, roadHalfW };
+return { x: W / 2 + laneOffset, y, scale: 0.25 + z * 0.95 };
 }
 
 function drawCar(cx, cy, tilt, isVan) {
@@ -126,18 +121,14 @@ ctx.save();
 ctx.translate(cx, cy);
 ctx.rotate(tilt);
 
-// Ground shadow
 ctx.fillStyle = 'rgba(0,0,0,0.45)';
 ctx.beginPath();
 ctx.ellipse(0, 24, 52, 16, 0, 0, Math.PI * 2);
 ctx.fill();
 
-// Rear wheels with spinning rim spokes
 [-36, 36].forEach(wx => {
 ctx.fillStyle = '#090d16';
-ctx.beginPath();
-ctx.roundRect(wx - 9, 4, 18, 24, 5);
-ctx.fill();
+ctx.fillRect(wx - 9, 4, 18, 24);
 ctx.strokeStyle = '#94a3b8';
 ctx.lineWidth = 2;
 const spokeY = 16 + Math.sin(wheelAngle) * 6;
@@ -148,54 +139,32 @@ ctx.stroke();
 });
 
 if (!isVan) {
-// Sport Sedan Body
 ctx.fillStyle = '#0284c7';
-ctx.beginPath();
-ctx.roundRect(-42, -16, 84, 30, 10);
-ctx.fill();
-
-// Cabin & Rear Window
+ctx.fillRect(-42, -16, 84, 30);
 ctx.fillStyle = '#38bdf8';
 ctx.beginPath();
-ctx.moveTo(-30, -16);
-ctx.lineTo(-20, -38);
-ctx.lineTo(20, -38);
-ctx.lineTo(30, -16);
-ctx.closePath();
-ctx.fill();
-
+ctx.moveTo(-30, -16); ctx.lineTo(-20, -38);
+ctx.lineTo(20, -38); ctx.lineTo(30, -16);
+ctx.closePath(); ctx.fill();
 ctx.fillStyle = '#0f172a';
 ctx.beginPath();
-ctx.moveTo(-24, -18);
-ctx.lineTo(-17, -33);
-ctx.lineTo(17, -33);
-ctx.lineTo(24, -18);
-ctx.closePath();
-ctx.fill();
+ctx.moveTo(-24, -18); ctx.lineTo(-17, -33);
+ctx.lineTo(17, -33); ctx.lineTo(24, -18);
+ctx.closePath(); ctx.fill();
 } else {
-// Delivery Van Body
 ctx.fillStyle = '#f8fafc';
-ctx.beginPath();
-ctx.roundRect(-44, -46, 88, 60, 8);
-ctx.fill();
+ctx.fillRect(-44, -46, 88, 60);
 ctx.fillStyle = '#f59e0b';
 ctx.fillRect(-44, -18, 88, 10);
 ctx.fillStyle = '#1e293b';
 ctx.fillRect(-32, -38, 64, 16);
 }
 
-// Glowing Red Taillights
 ctx.fillStyle = '#ef4444';
-ctx.shadowColor = '#ef4444';
-ctx.shadowBlur = 10;
 ctx.fillRect(-38, -8, 16, 7);
 ctx.fillRect(22, -8, 16, 7);
-ctx.shadowBlur = 0;
-
-// License Plate
 ctx.fillStyle = '#f8fafc';
 ctx.fillRect(-14, -4, 28, 8);
-
 ctx.restore();
 }
 
@@ -206,9 +175,7 @@ const dt = Math.min((now - lastTime) / 1000, 0.05);
 lastTime = now;
 
 let speed = 0.42;
-let skyColor = '#0f172a';
-let roadColor = '#1e293b';
-let groundColor = '#064e3b';
+let skyColor = '#0f172a', roadColor = '#1e293b', groundColor = '#064e3b';
 
 if (distance >= 900) {
 speed = 0.85; zoneBadge.textContent = 'STORM OVERDRIVE'; zoneBadge.style.color = '#f43f5e';
@@ -224,28 +191,17 @@ zoneBadge.textContent = 'TOWNSHIP TAR'; zoneBadge.style.color = '#38bdf8';
 }
 
 const horizonY = H * 0.28;
+ctx.fillStyle = skyColor; ctx.fillRect(0, 0, W, horizonY);
+ctx.fillStyle = groundColor; ctx.fillRect(0, horizonY, W, H - horizonY);
 
-// Sky & Ground
-ctx.fillStyle = skyColor;
-ctx.fillRect(0, 0, W, horizonY);
-ctx.fillStyle = groundColor;
-ctx.fillRect(0, horizonY, W, H - horizonY);
-
-// 3D Perspective Trapezoid Road
-const topHalfW = W * 0.08;
-const botHalfW = W * 0.50;
+const topHalfW = W * 0.08, botHalfW = W * 0.50;
 ctx.fillStyle = roadColor;
 ctx.beginPath();
-ctx.moveTo(W / 2 - topHalfW, horizonY);
-ctx.lineTo(W / 2 + topHalfW, horizonY);
-ctx.lineTo(W / 2 + botHalfW, H);
-ctx.lineTo(W / 2 - botHalfW, H);
-ctx.closePath();
-ctx.fill();
+ctx.moveTo(W / 2 - topHalfW, horizonY); ctx.lineTo(W / 2 + topHalfW, horizonY);
+ctx.lineTo(W / 2 + botHalfW, H); ctx.lineTo(W / 2 - botHalfW, H);
+ctx.closePath(); ctx.fill();
 
-// Yellow Shoulder Lines
-ctx.strokeStyle = '#f59e0b';
-ctx.lineWidth = 4;
+ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 4;
 ctx.beginPath();
 ctx.moveTo(W / 2 - topHalfW, horizonY); ctx.lineTo(W / 2 - botHalfW, H);
 ctx.moveTo(W / 2 + topHalfW, horizonY); ctx.lineTo(W / 2 + botHalfW, H);
@@ -258,35 +214,44 @@ roadOffset = (roadOffset + speed * dt * 2.5) % 1;
 wheelAngle += speed * dt * 35;
 }
 
-// Moving Lane Dashes
 ctx.fillStyle = '#f8fafc';
 for (let i = 0; i < 8; i++) {
 const z = ((i / 8) + roadOffset * 0.125) % 1;
-const pLeft = project(0.5, z);
-const pRight = project(1.5, z);
-const dw = 3 * pLeft.scale;
-const dh = 18 * pLeft.scale;
-ctx.fillRect(pLeft.x - dw / 2, pLeft.y, dw, dh);
-ctx.fillRect(pRight.x - dw / 2, pRight.y, dw, dh);
+const pL = project(0.5, z), pR = project(1.5, z);
+ctx.fillRect(pL.x - 1.5 * pL.scale, pL.y, 3 * pL.scale, 18 * pL.scale);
+ctx.fillRect(pR.x - 1.5 * pR.scale, pR.y, 3 * pR.scale, 18 * pR.scale);
 }
 
-// Potholes
 obstacles.forEach(ob => {
 if (running) {
 ob.z += speed * dt;
-if (ob.z > 1.08) {
-ob.z = -0.05 - Math.random() * 0.2;
-ob.lane = Math.floor(Math.random() * 3);
-}
+if (ob.z > 1.08) { ob.z = -0.05 - Math.random() * 0.2; ob.lane = Math.floor(Math.random() * 3); }
 }
 if (ob.z > 0) {
 const p = project(ob.lane, ob.z);
-const rx = 34 * p.scale;
-const ry = 13 * p.scale;
+const rx = 34 * p.scale, ry = 13 * p.scale;
 ctx.fillStyle = '#475569';
-ctx.beginPath();
-ctx.ellipse(p.x, p.y, rx + 4 * p.scale, ry + 2 * p.scale, 0, 0, Math.PI * 2);
-ctx.fill();
+ctx.beginPath(); ctx.ellipse(p.x, p.y, rx + 4 * p.scale, ry + 2 * p.scale, 0, 0, Math.PI * 2); ctx.fill();
 ctx.fillStyle = '#020617';
-ctx.beginPath();
-ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+ctx.beginPath(); ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+
+if (running && ob.z > 0.82 && ob.z < 0.94 && ob.lane === currentLane) {
+running = false;
+titleTxt.textContent = 'SMASHED A POTHOLE!';
+subTxt.textContent = 'You dodged ' + Math.floor(distance) + 'm! Tap below to drive again.';
+startBtn.textContent = 'RETRY DRIVE';
+overlay.style.display = 'flex';
+}
+}
+});
+
+const targetPos = project(currentLane, 0.88);
+if (carX === 0) carX = targetPos.x;
+const diff = targetPos.x - carX;
+carX += diff * 12 * dt;
+drawCar(carX, targetPos.y, diff * 0.0025, rideType === 1);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
